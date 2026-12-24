@@ -8,7 +8,12 @@ from app.schemas.admin import RoleUpdate
 from app.schemas.auth import UserResponse
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
-
+#1. Admin sends a request with the user ID and new role (Researcher).
+#2. Checks whether the requester is an Admin.
+#3. Checks whether the target user exists.
+#4. Checks whether the requested role exists.
+#5. Updates the user's role_id in MySQL.
+#6. Saves the changes using db.commit().
 
 @router.put("/users/{user_id}/role", response_model=UserResponse)
 def update_user_role(

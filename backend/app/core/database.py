@@ -1,7 +1,7 @@
 import os
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from dotenv import load_dotenv #loads db url
+from sqlalchemy import create_engine#creates sqlalchemy engine
+from sqlalchemy.orm import declarative_base, sessionmaker#creates sessions between db and fastapi
 
 load_dotenv()
 
