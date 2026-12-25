@@ -21,3 +21,23 @@ dist/
 
 # OS
 .DS_Store
+# Environment variables
+.env
+*.env
+
+# Python virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# EEG dataset storage - never commit participant data
+storage/
+
+# Test files
+test_files/
+
+# Model weights
+*.pth
+*.pt
