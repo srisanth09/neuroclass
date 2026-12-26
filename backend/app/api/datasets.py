@@ -1,28 +1,41 @@
+"""Dataset upload, listing, metadata inspection, and deletion routes."""
+
 import hashlib
+import logging
+from pathlib import Path
+import re
 import uuid
 
-from pathlib import Path
-
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependency import require_roles
-from app.models import Dataset, User, AuditLog
+from app.models import AuditLog, Dataset, User
 from app.schemas.dataset import DatasetResponse
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/datasets", tags=["Datasets"])
 
-# Allowed EEG file formats
 ALLOWED_EXTENSIONS = {".edf", ".fif", ".bdf"}
 
-# Maximum upload size: 100 MB
+# Maximum allowed upload size per file (100 MB).
 MAX_FILE_SIZE = 100 * 1024 * 1024
 
-# Storage directory
 BASE_DIR = Path(__file__).resolve().parents[3]
 STORAGE_DIR = BASE_DIR / "storage" / "datasets"
+
+
+def _sanitize_filename(raw_name: str | None) -> str:
+    """Strip directory components and control characters from an uploaded filename."""
+    basename = (raw_name or "").replace("\\", "/").split("/")[-1]
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", basename).strip()
+    if len(cleaned) > 255:
+        suffix = Path(cleaned).suffix[:20]
+        cleaned = f"{cleaned[:255 - len(suffix)]}{suffix}"
+    return cleaned
 
 
 @router.post("/upload", response_model=DatasetResponse)
@@ -30,112 +43,101 @@ def upload_dataset(
     file: UploadFile = File(...),
     channels_file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Researcher"))
+    current_user: User = Depends(require_roles("Admin", "Researcher")),
 ):
-    # 1. Validate EEG file extension
-    original_filename = Path(file.filename or "").name
+    """Upload an EEG recording (and optional/required ``channels.tsv`` for BDF).
+
+    Security controls:
+    - Validates allowed file extensions and maximum size (100 MB).
+    - Rejects empty files and duplicate uploads via SHA-256 content hashing.
+    - Stores files under server-generated UUID names inside ``storage/datasets``.
+    """
+    original_filename = _sanitize_filename(file.filename)
     file_extension = Path(original_filename).suffix.lower()
 
     if file_extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
-            status_code=400,
-            detail="Unsupported EEG file format"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported EEG file format",
         )
 
-    # 2. Require channels.tsv for BDF files
     channels_content = None
-    channels_filename = None
 
     if file_extension == ".bdf":
         if channels_file is None:
             raise HTTPException(
-                status_code=400,
-                detail="BDF uploads require a channels.tsv file"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="BDF uploads require a channels.tsv file",
             )
 
-        channels_filename = Path(
-            channels_file.filename or ""
-        ).name
-
+        channels_filename = _sanitize_filename(channels_file.filename)
         if Path(channels_filename).suffix.lower() != ".tsv":
             raise HTTPException(
-                status_code=400,
-                detail="Channel metadata must be a TSV file"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Channel metadata must be a TSV file",
             )
 
-        channels_content = channels_file.file.read(
-            MAX_FILE_SIZE + 1
-        )
+        channels_content = channels_file.file.read(MAX_FILE_SIZE + 1)
 
         if not channels_content:
             raise HTTPException(
-                status_code=400,
-                detail="Channel metadata file is empty"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Channel metadata file is empty",
             )
 
         if len(channels_content) > MAX_FILE_SIZE:
             raise HTTPException(
-                status_code=413,
-                detail="Channel metadata file exceeds size limit"
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Channel metadata file exceeds size limit",
             )
-
     elif channels_file is not None:
         raise HTTPException(
-            status_code=400,
-            detail="channels.tsv is currently accepted only with BDF files"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="channels.tsv is currently accepted only with BDF files",
         )
 
-    # 3. Read EEG file and validate size
     file_content = file.file.read(MAX_FILE_SIZE + 1)
 
     if not file_content:
         raise HTTPException(
-            status_code=400,
-            detail="Uploaded EEG file is empty"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded EEG file is empty",
         )
 
     if len(file_content) > MAX_FILE_SIZE:
         raise HTTPException(
-            status_code=413,
-            detail="EEG file size exceeds 100 MB limit"
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="EEG file size exceeds 100 MB limit",
         )
 
-    # 4. Calculate SHA-256 hash
+    # Hash file bytes (plus channel metadata for BDF) to detect duplicates.
     file_hash = hashlib.sha256(file_content).hexdigest()
-
     if channels_content is not None:
         file_hash = hashlib.sha256(
-            file_hash.encode() + channels_content
+            file_hash.encode("utf-8") + channels_content
         ).hexdigest()
 
-    # 5. Check for duplicate file
-    existing_dataset = db.query(Dataset).filter(
-        Dataset.file_hash == file_hash
-    ).first()
+    existing_dataset = (
+        db.query(Dataset).filter(Dataset.file_hash == file_hash).first()
+    )
 
     if existing_dataset:
         raise HTTPException(
-            status_code=409,
-            detail="This EEG dataset has already been uploaded"
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This EEG dataset has already been uploaded",
         )
 
-    # 6. Create storage directory
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 7. Generate unique filenames
     stored_filename = f"{uuid.uuid4().hex}{file_extension}"
     file_path = STORAGE_DIR / stored_filename
-
     channels_path = None
 
     if channels_content is not None:
-        stored_channels_filename = (
-            f"{file_path.stem}_channels.tsv"
-        )
-        channels_path = STORAGE_DIR / stored_channels_filename
+        channels_path = STORAGE_DIR / f"{file_path.stem}_channels.tsv"
 
-    # 8. Save files and database metadata
     try:
+        # Exclusive creation ("xb") ensures we never overwrite an existing file.
         with open(file_path, "xb") as stored_file:
             stored_file.write(file_content)
 
@@ -147,127 +149,133 @@ def upload_dataset(
             user_id=current_user.id,
             filename=original_filename,
             storage_path=str(file_path),
-            channels_path=(
-                str(channels_path)
-                if channels_path is not None
-                else None
-            ),
+            channels_path=str(channels_path) if channels_path is not None else None,
             file_hash=file_hash,
             file_size=len(file_content),
-            file_format=file_extension.lstrip(".")
+            file_format=file_extension.lstrip("."),
         )
 
         db.add(dataset)
         db.flush()
 
-        # 9. Record upload activity
-        audit_log = AuditLog(
-            user_id=current_user.id,
-            action="UPLOAD_DATASET",
-            resource=f"dataset:{dataset.id}"
+        db.add(
+            AuditLog(
+                user_id=current_user.id,
+                action="UPLOAD_DATASET",
+                resource=f"dataset:{dataset.id}",
+            )
         )
-
-        db.add(audit_log)
 
         db.commit()
         db.refresh(dataset)
 
         return dataset
 
-    except Exception:
+    except IntegrityError:
         db.rollback()
-
         if file_path.exists():
             file_path.unlink()
-
         if channels_path is not None and channels_path.exists():
             channels_path.unlink()
-
         raise HTTPException(
-            status_code=500,
-            detail="Failed to save EEG dataset"
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This EEG dataset has already been uploaded",
+        )
+
+    except Exception:
+        db.rollback()
+        if file_path.exists():
+            file_path.unlink()
+        if channels_path is not None and channels_path.exists():
+            channels_path.unlink()
+        logger.exception("Failed to save uploaded EEG dataset for user %s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save EEG dataset",
         )
 
     finally:
         file.file.close()
-
         if channels_file is not None:
             channels_file.file.close()
 
 
-# List datasets uploaded by the current user
 @router.get("/", response_model=list[DatasetResponse])
 def get_my_datasets(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Researcher"))
+    current_user: User = Depends(require_roles("Admin", "Researcher")),
 ):
-    datasets = db.query(Dataset).filter(
-        Dataset.user_id == current_user.id
-    ).order_by(Dataset.created_at.desc()).all()
+    """List datasets uploaded by the authenticated user (newest first)."""
+    return (
+        db.query(Dataset)
+        .filter(Dataset.user_id == current_user.id)
+        .order_by(Dataset.created_at.desc())
+        .all()
+    )
 
-    return datasets
 
-
-# Get a specific dataset
 @router.get("/{dataset_id}", response_model=DatasetResponse)
 def get_dataset(
     dataset_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Researcher"))
+    current_user: User = Depends(require_roles("Admin", "Researcher")),
 ):
-    dataset = db.query(Dataset).filter(
-        Dataset.id == dataset_id,
-        Dataset.user_id == current_user.id
-    ).first()
+    """Return metadata for a specific dataset owned by the authenticated user."""
+    dataset = (
+        db.query(Dataset)
+        .filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id)
+        .first()
+    )
 
     if not dataset:
         raise HTTPException(
-            status_code=404,
-            detail="Dataset not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset not found",
         )
 
     return dataset
 
 
-# Delete a dataset
 @router.delete("/{dataset_id}")
 def delete_dataset(
     dataset_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("Admin", "Researcher"))
+    current_user: User = Depends(require_roles("Admin", "Researcher")),
 ):
-    dataset = db.query(Dataset).filter(
-        Dataset.id == dataset_id,
-        Dataset.user_id == current_user.id
-    ).first()
+    """Delete a dataset owned by the authenticated user and remove its files from disk."""
+    dataset = (
+        db.query(Dataset)
+        .filter(Dataset.id == dataset_id, Dataset.user_id == current_user.id)
+        .first()
+    )
 
     if not dataset:
         raise HTTPException(
-            status_code=404,
-            detail="Dataset not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset not found",
         )
 
+    storage_root = STORAGE_DIR.resolve()
     file_path = Path(dataset.storage_path).resolve()
 
+    # Guard against deleting files outside the designated dataset storage directory.
     try:
-        file_path.relative_to(STORAGE_DIR.resolve())
+        file_path.relative_to(storage_root)
     except ValueError:
         raise HTTPException(
-            status_code=400,
-            detail="Invalid dataset storage path"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid dataset storage path",
         )
 
     channels_path = None
-
     if dataset.channels_path:
         channels_path = Path(dataset.channels_path).resolve()
-
         try:
-            channels_path.relative_to(STORAGE_DIR.resolve())
+            channels_path.relative_to(storage_root)
         except ValueError:
             raise HTTPException(
-                status_code=400,
-                detail="Invalid channel metadata storage path"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid channel metadata storage path",
             )
 
     try:
@@ -277,13 +285,14 @@ def delete_dataset(
         if channels_path is not None and channels_path.exists():
             channels_path.unlink()
 
-        audit_log = AuditLog(
-            user_id=current_user.id,
-            action="DELETE_DATASET",
-            resource=f"dataset:{dataset.id}"
+        db.add(
+            AuditLog(
+                user_id=current_user.id,
+                action="DELETE_DATASET",
+                resource=f"dataset:{dataset.id}",
+            )
         )
 
-        db.add(audit_log)
         db.delete(dataset)
         db.commit()
 
@@ -291,8 +300,8 @@ def delete_dataset(
 
     except Exception:
         db.rollback()
-
+        logger.exception("Failed to delete dataset %s", dataset_id)
         raise HTTPException(
-            status_code=500,
-            detail="Failed to delete dataset"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete dataset",
         )

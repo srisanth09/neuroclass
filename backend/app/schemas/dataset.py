@@ -1,8 +1,12 @@
+"""Pydantic schemas for dataset metadata API responses."""
+
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
 class DatasetResponse(BaseModel):
+    """Public dataset representation (never exposes internal storage paths or hashes)."""
+
     id: int
     user_id: int
     filename: str

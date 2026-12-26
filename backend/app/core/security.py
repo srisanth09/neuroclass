@@ -1,84 +1,104 @@
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
-import hashlib
-password_hasher = PasswordHasher()
+"""Security utilities for password hashing, JWT management, and token hashing."""
 
-#converts a plain password into a secure Argon2 hash before storing it.
-def hash_password(password: str) -> str:
-    return password_hasher.hash(password)
-
-#checks whether a login password matches the stored hash.
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    try:
-        return password_hasher.verify(
-            hashed_password,
-            plain_password
-        )
-    except VerifyMismatchError:
-        return False
-import os
 from datetime import datetime, timedelta, timezone
+import hashlib
+import os
+import uuid
 
-import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from dotenv import load_dotenv
+import jwt
 
 load_dotenv()
 
+# Argon2id is the default algorithm used by argon2-cffi PasswordHasher.
+password_hasher = PasswordHasher()
+
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
-ACCESS_TOKEN_EXPIRE_MINUTES = int(
-    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
-)
 
-REFRESH_TOKEN_EXPIRE_DAYS = int(
-    os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7")
-)
+def _get_jwt_secret() -> str:
+    """Return the configured JWT signing secret or fail fast if missing."""
+    if not JWT_SECRET_KEY:
+        raise RuntimeError(
+            "JWT_SECRET_KEY environment variable is not configured."
+        )
+    return JWT_SECRET_KEY
 
-#generates a token valid for 30 minutes.
-def create_access_token(user_id: int, role: str):
-    expire = datetime.now(timezone.utc) + timedelta(
-        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
-    )
+
+def hash_password(password: str) -> str:
+    """Hash a plain-text password using Argon2 before saving it to MySQL."""
+    return password_hasher.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a login password against a stored Argon2 hash.
+
+    Returns False on mismatch or malformed hashes rather than raising.
+    """
+    try:
+        return password_hasher.verify(hashed_password, plain_password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        return False
+
+
+def create_access_token(user_id: int, role: str) -> str:
+    """Create a short-lived signed JWT access token for API authorization.
+
+    Includes a unique ``jti`` claim so tokens minted within the same second
+    remain distinct.
+    """
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
 
     payload = {
         "sub": str(user_id),
         "role": role,
         "type": "access",
-        "exp": expire
+        "jti": uuid.uuid4().hex,
+        "iat": now,
+        "exp": expire,
     }
 
-    return jwt.encode(
-        payload,
-        JWT_SECRET_KEY,
-        algorithm=JWT_ALGORITHM
-    )
+    return jwt.encode(payload, _get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
-#generates a token valid for 7days.
-def create_refresh_token(user_id: int):
-    expire = datetime.now(timezone.utc) + timedelta(
-        days=REFRESH_TOKEN_EXPIRE_DAYS
-    )
+
+def create_refresh_token(user_id: int) -> str:
+    """Create a longer-lived signed JWT refresh token for session rotation.
+
+    The ``jti`` claim prevents unique-constraint hash collisions if a user logs
+    in or refreshes twice within the same second.
+    """
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
 
     payload = {
         "sub": str(user_id),
         "type": "refresh",
-        "exp": expire
+        "jti": uuid.uuid4().hex,
+        "iat": now,
+        "exp": expire,
     }
 
-    return jwt.encode(
-        payload,
-        JWT_SECRET_KEY,
-        algorithm=JWT_ALGORITHM
-    )
+    return jwt.encode(payload, _get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
-#verifies and decodes a JWT
-def decode_token(token: str):
+
+def decode_token(token: str) -> dict:
+    """Verify signature and expiration of a JWT and return its decoded claims."""
     return jwt.decode(
         token,
-        JWT_SECRET_KEY,
-        algorithms=[JWT_ALGORITHM]
+        _get_jwt_secret(),
+        algorithms=[JWT_ALGORITHM],
     )
-#This function converts a refresh token into a SHA-256 hash before storing it in your MySQL database.
+
+
 def hash_refresh_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
+    """Return the SHA-256 hex digest of a refresh token for database storage.
+
+    Storing only the hash protects sessions if the database is exposed.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

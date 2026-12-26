@@ -1,0 +1,274 @@
+================================================================================
+NEUROCLASS - PHASE 6 & PHASE 7 COMPLETION SUMMARY
+Generated: 2026-12-26
+================================================================================
+
+OVERVIEW
+--------
+Completed Phase 6 (Frontend Development) and Phase 7 (Testing, Security, Code
+Documentation, and README) directly inside the existing NeuroClass repository.
+Existing Phase 1-5 backend architecture, database schema, Alembic migrations
+(at head: 5cbc50552fad), MySQL records, ML architecture, trained weights, and
+API contracts were preserved.
+
+No changes were automatically committed or pushed to Git.
+
+
+1. FRONTEND DEVELOPMENT (PHASE 6)
+---------------------------------
+Built a responsive healthcare AI research dashboard using React 19, Vite 8,
+Tailwind CSS 4, React Router 7, Axios, and Lucide React:
+- Dark navy sidebar (#0B1526), light-gray content canvas (#F4F7FB), rounded
+  white cards, subtle borders/shadows, and blue/teal accents.
+- Role-aware navigation for Admin, Researcher, and User roles.
+- Clean empty, loading, and error states (with Retry buttons).
+
+Pages Created:
+- frontend/src/pages/AuthShell.jsx               (Split-screen auth layout)
+- frontend/src/pages/LoginPage.jsx               (POST /auth/login)
+- frontend/src/pages/RegisterPage.jsx            (POST /auth/register)
+- frontend/src/pages/DashboardPage.jsx           (Live API KPIs, chart, recent activity)
+- frontend/src/pages/DatasetsPage.jsx            (Upload, progress bar, list, details, delete)
+- frontend/src/pages/PredictPage.jsx             (4-step EEG inference & QC workflow)
+- frontend/src/pages/PredictionsHistoryPage.jsx  (Search, class filter, pagination, details)
+- frontend/src/pages/ProfilePage.jsx             (Account details, role, status, logout)
+- frontend/src/pages/admin/AdminUsersPage.jsx    (User search, edit, role, status toggle)
+- frontend/src/pages/admin/AdminModelsPage.jsx   (Register, activate, delete inactive models)
+- frontend/src/pages/admin/AdminAuditPage.jsx    (Audit trail, action filter, pagination)
+- frontend/src/pages/NotFoundPage.jsx            (404 fallback page)
+
+Reusable Components Created:
+- frontend/src/components/layout/AppLayout.jsx
+- frontend/src/components/layout/Sidebar.jsx
+- frontend/src/components/layout/Navbar.jsx
+- frontend/src/components/auth/ProtectedRoute.jsx
+- frontend/src/components/ui/Badge.jsx
+- frontend/src/components/ui/Button.jsx
+- frontend/src/components/ui/Card.jsx
+- frontend/src/components/ui/DataTable.jsx
+- frontend/src/components/ui/FormAndFeedback.jsx (Input, Select, LoadingSpinner, EmptyState, ErrorAlert, DisclaimerBanner)
+- frontend/src/components/ui/Modal.jsx           (Modal & ConfirmModal)
+- frontend/src/components/predictions/PredictionResultCard.jsx
+- frontend/src/components/predictions/ActivityChart.jsx
+
+Context, API Layer & Utilities:
+- frontend/src/context/AuthContext.jsx           (In-memory JWT access token + silent cookie refresh)
+- frontend/src/context/ToastContext.jsx          (Toast notification provider)
+- frontend/src/services/api.js                   (Axios client, withCredentials, single-flight 401 refresh)
+- frontend/src/services/endpoints.js             (Centralized FastAPI endpoint wrappers)
+- frontend/src/utils/format.js                   (Byte, date, percentage, role, error helpers)
+- frontend/src/utils/validation.js               (Email, EEG/TSV upload, model form validation)
+
+Frontend Files Modified / Removed:
+- frontend/index.html
+- frontend/package.json (added test and test:watch scripts + Vitest/RTL devDeps)
+- frontend/package-lock.json
+- frontend/vite.config.js (configured Vitest jsdom environment)
+- frontend/src/index.css
+- frontend/src/main.jsx
+- frontend/src/App.jsx (configured full router)
+- frontend/src/App.css (deleted unused Vite template file)
+
+Important Clinical Notice:
+- Prediction UI explicitly labels outputs as class_0 and class_1 without
+  assuming ADHD vs. healthy until the original training label mapping is
+  formally verified, and displays a "Research Use Only / not a clinical
+  diagnosis" disclaimer.
+
+
+2. BACKEND SECURITY & INTEGRATION IMPROVEMENTS
+----------------------------------------------
+Minimal, backward-compatible updates made to existing backend files:
+- backend/app/core/security.py
+  * Added unique jti and iat claims to access & refresh JWTs (fixes SHA-256
+    hash collisions when tokens are minted in the same second).
+  * Caught VerificationError & InvalidHashError in verify_password.
+  * Added fail-fast check if JWT_SECRET_KEY is missing.
+- backend/app/core/database.py
+  * Added fail-fast check if DATABASE_URL is missing.
+- backend/app/core/dependency.py
+  * Guarded against None role relationships and improved docstrings.
+- backend/app/main.py
+  * Configurable CORS_ORIGINS env var; explicit allowed methods & headers.
+  * Added security headers middleware: X-Content-Type-Options: nosniff,
+    X-Frame-Options: DENY, Referrer-Policy: strict-origin-when-cross-origin,
+    Permissions-Policy, Cache-Control: no-store (non-docs routes).
+  * Added global unhandled exception handler to prevent leaking stack traces.
+- backend/app/api/auth.py
+  * Added HttpOnly, SameSite=Lax refresh cookie scoped to /auth
+    (COOKIE_SECURE env var defaults to false for local HTTP, true for HTTPS).
+  * Kept JSON-body refresh_token support for API/Swagger/pytest compatibility.
+  * Added Origin verification on cookie-authenticated refresh/logout (CSRF).
+  * Always clears refresh cookie on logout/invalid refresh.
+  * Added audit logging: REGISTER_USER, LOGIN_SUCCESS, LOGIN_FAILED, LOGOUT_USER.
+- backend/app/api/users.py
+  * Revokes all active refresh tokens when an account is deactivated.
+  * Added audit logging: UPDATE_USER, ACTIVATE_USER, DEACTIVATE_USER.
+- backend/app/api/admin.py
+  * Prevented Admin from removing their own Admin role (self-lockout guard).
+  * Added audit logging: UPDATE_ROLE:<role_name>.
+- backend/app/api/datasets.py
+  * Improved filename sanitization (strips Windows/POSIX paths, control chars).
+  * Handled IntegrityError on duplicate file_hash race conditions as 409.
+  * Added server-side logging instead of silent exception swallowing.
+- backend/app/api/models.py
+  * Handled IntegrityError on deleting models referenced by predictions as 409.
+  * Added server-side logging.
+- backend/app/api/predictions.py
+  * Replaced raw exception detail strings in 500 responses with a generic
+    message; logs full error server-side.
+  * Replaced deprecated HTTP_422_UNPROCESSABLE_ENTITY constant with 422.
+- backend/app/api/audit.py
+  * Added optional ?action= query filter for Admin audit log search.
+- backend/app/models/user.py
+  * Added read-only @property role_name (no DB schema/migration changes).
+- backend/app/schemas/auth.py
+  * Added optional role_name and created_at fields on UserResponse.
+  * Added name whitespace trimming validation on UserCreate.
+  * Made RefreshTokenRequest.refresh_token optional (str | None = None) so
+    HttpOnly cookie-only requests with {} bodies work cleanly.
+- backend/app/schemas/users.py
+  * Added name whitespace trimming validation on UserUpdate.
+- backend/app/schemas/ml_model.py
+  * Added null-byte, whitespace, and '..' path-traversal validation on model_path.
+
+
+3. CODE COMMENTS & DOCSTRINGS IMPROVED
+--------------------------------------
+Added clear, concise docstrings and "why" comments across:
+- All backend core modules (database.py, dependency.py, security.py, main.py)
+- All backend API routers (auth, users, admin, datasets, models, predictions, audit)
+- All SQLAlchemy models (__init__, role, user, refresh_token, dataset, ml_model, prediction, audit_log)
+- All Pydantic schemas (admin, auth, dataset, ml_model, prediction, users)
+- All ML pipeline files (ml_model/architecture.py, preprocessing.py, inference.py)
+  * Note: preprocessing.py also avoids leaking temp paths / raw exceptions.
+- All new frontend components, contexts, services, pages, and utility files.
+
+
+4. AUTOMATED TESTS ADDED & EXECUTED
+-----------------------------------
+Backend (pytest + httpx + isolated SQLite w/ FK enforcement + synthetic MNE EEG):
+- backend/tests/conftest.py
+- backend/tests/test_auth_and_security.py
+- backend/tests/test_datasets_models_predictions.py
+
+Command run:
+  cd backend && PYTHONPATH=.. .venv/bin/pytest -v tests/
+Result:
+  12 passed, 0 failed (2 third-party Starlette deprecation warnings)
+
+Tests covered:
+- Security headers presence
+- Argon2 password hashing & malformed hash handling
+- Unique jti tokens minted within the same second
+- Registration, duplicate email rejection, login, HttpOnly cookie, audit logs
+- JWT validation (missing, malformed, refresh-as-access, expired)
+- Refresh token rotation (body & cookie), reuse rejection, CSRF Origin check, logout
+- Expired DB refresh token rejection
+- RBAC enforcement (User, Researcher, Admin), self-demotion/deactivation guards,
+  duplicate email 409, token revocation on deactivate, audit log filtering
+- Dataset upload validation, filename sanitization, duplicate 409, IDOR ownership,
+  file deletion + DELETE_DATASET audit log
+- ML model registry governance (path traversal 422, RBAC, active delete 400,
+  delete inactive)
+- End-to-end prediction with real CNN-Transformer inference on synthetic BDF/TSV,
+  missing active model 409, non-BDF 422, invalid EEG channels 422, IDOR history
+  protection, referenced model delete 409, missing disk file 404
+
+Bug caught & fixed during testing:
+- RefreshTokenRequest.refresh_token originally required min_length=1, which
+  rejected empty {} JSON bodies during HttpOnly cookie refresh/logout with 422.
+  Changed to refresh_token: str | None = None and re-ran tests to verify pass.
+
+Frontend (Vitest + React Testing Library + jsdom):
+- frontend/src/test/setup.js
+- frontend/src/test/auth.test.jsx       (7 tests)
+- frontend/src/test/workflows.test.jsx  (7 tests)
+- frontend/src/test/dashboard.test.jsx  (3 tests)
+
+Command run:
+  cd frontend && npm test && npm run lint && npm run build
+Results:
+- Tests: 17 passed, 0 failed (3 test files)
+- ESLint: 0 errors, 0 warnings
+- Vite production build: succeeded (dist/ built cleanly)
+
+Live Smoke Verification (MySQL 8 + Uvicorn + Vite):
+- Verified MySQL connectivity and Alembic head revision (5cbc50552fad)
+- Verified ML preprocessing + inference directly on test_files/synthetic_eeg.bdf
+  + test_files/channels.tsv -> epochs (5, 26, 1000) and class_0/class_1 outputs
+- GET /health -> 200 OK with security headers
+- OPTIONS /auth/login CORS preflight -> 200 OK with Access-Control-Allow-Credentials: true
+- GET /auth/me (unauthenticated) -> 401
+- GET /docs -> 200
+- GET http://127.0.0.1:5173/ -> 200
+(Temporary dev servers were stopped cleanly afterward.)
+
+
+5. DOCUMENTATION UPDATED
+------------------------
+- README.md: Updated with all 17 sections (overview, architecture diagram,
+  tech stack, folder structure, Ubuntu backend/frontend setup, MySQL setup,
+  environment variables, migrations, startup commands, Swagger, API summary,
+  ML artifact requirements, testing commands, security considerations, and
+  known limitations).
+- Created local backend/.env.example and frontend/.env.example templates
+  (note: ignored by Git because .gitignore includes .env.*).
+
+
+6. REMAINING ISSUES & LIMITATIONS
+---------------------------------
+- Model outputs remain class_0 and class_1 pending verification of original
+  training label mapping.
+- Live prediction currently supports .bdf + channels.tsv only (.edf/.fif upload
+  and storage work, prediction returns 422).
+- ml_model/inference.py statically loads ml_model/artifacts/cnn_transformer_bag_best.pth.
+- Production deployments should add HTTPS (COOKIE_SECURE=true), Nginx reverse
+  proxy, and rate limiting.
+- Full browser-driven E2E automation (e.g., Playwright) was not executed; tests
+  covered Vitest/RTL, pytest, and live curl smoke checks.
+- backend/.env.example and frontend/.env.example are excluded by .gitignore's
+  .env.* pattern.
+
+
+7. COMMANDS TO RUN THE APPLICATION (UBUNTU)
+-------------------------------------------
+# Terminal 1 - Backend
+cd ~/neuroclass/backend
+source .venv/bin/activate
+PYTHONPATH=.. uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+# Terminal 2 - Frontend
+cd ~/neuroclass/frontend
+npm run dev
+
+URLs:
+- Frontend: http://localhost:5173
+- Swagger:  http://127.0.0.1:8000/docs
+- Health:   http://127.0.0.1:8000/health
+
+
+8. COMMANDS TO RUN TESTS
+------------------------
+# Backend
+cd ~/neuroclass/backend
+source .venv/bin/activate
+PYTHONPATH=.. pytest -v tests/
+
+# Frontend
+cd ~/neuroclass/frontend
+npm test
+npm run lint
+npm run build
+
+
+9. GIT COMMANDS TO COMMIT PHASE 6 & PHASE 7
+-------------------------------------------
+cd ~/neuroclass
+git status
+git add README.md backend/app backend/tests frontend ml_model
+git commit -m "Complete Phase 6 and Phase 7: frontend, testing, security, and docs"
+git push origin main
+
+(Optionally review or include PHASE6_7_SUMMARY.txt as well.)
+================================================================================

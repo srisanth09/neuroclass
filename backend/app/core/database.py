@@ -1,27 +1,36 @@
+"""Database engine, session factory, and FastAPI dependency configuration."""
+
 import os
-from dotenv import load_dotenv #loads db url
-from sqlalchemy import create_engine#creates sqlalchemy engine
-from sqlalchemy.orm import declarative_base, sessionmaker#creates sessions between db and fastapi
+from dotenv import load_dotenv
+from sqlalchemy import create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL environment variable is not configured."
+    )
+
+# pool_pre_ping checks connections before reuse to avoid stale MySQL disconnects.
 engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True
+    pool_pre_ping=True,
 )
 
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=engine
+    bind=engine,
 )
 
 Base = declarative_base()
 
 
 def get_db():
+    """Yield a scoped SQLAlchemy session per request and always close it."""
     db = SessionLocal()
     try:
         yield db

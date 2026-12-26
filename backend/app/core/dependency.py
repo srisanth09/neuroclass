@@ -1,80 +1,66 @@
+"""FastAPI authentication and role-based access control (RBAC) dependencies."""
 
 import jwt
-
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decode_token
 from app.models import User
 
+# auto_error=True returns 401/403 when the Authorization Bearer header is absent.
 oauth2_scheme = HTTPBearer()
 
-#1. HTTPBearer extracts the JWT from the request's Bearer token.
-#2. decode_token() verifies the JWT signature and expiration.
-#3. We check that the token is an access token, not a refresh token.
-#4. We extract the user ID.
-#5. We retrieve the user from MySQL.
-#6. We reject invalid or inactive users.
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-):
+    db: Session = Depends(get_db),
+) -> User:
+    """Validate the Bearer access token and return the active database user.
+
+    Steps:
+    1. Extract the JWT string from the Authorization header.
+    2. Verify its signature and expiration with ``decode_token``.
+    3. Ensure the token ``type`` claim is ``"access"`` (reject refresh tokens).
+    4. Load the user from MySQL and reject deleted or deactivated accounts.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"}
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
     try:
-        # Extract token from Authorization header
         token = credentials.credentials
-
-        # Verify JWT signature and expiration
         payload = decode_token(token)
 
-        # Accept only access tokens
         if payload.get("type") != "access":
             raise credentials_exception
 
-        # Extract user ID
         user_id = int(payload["sub"])
-
     except HTTPException:
         raise
-
-    except (
-        jwt.InvalidTokenError,
-        ValueError,
-        TypeError,
-        KeyError
-    ):
+    except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
         raise credentials_exception
 
-    # Retrieve user from MySQL
-    user = db.query(User).filter(
-        User.id == user_id
-    ).first()
+    user = db.query(User).filter(User.id == user_id).first()
 
-    # Reject missing or inactive users
     if user is None or not user.is_active:
         raise credentials_exception
 
     return user
 
 
-# RBAC
 def require_roles(*allowed_roles: str):
-    def role_checker(
-        current_user: User = Depends(get_current_user)
-    ):
-        if current_user.role.role_name not in allowed_roles:
+    """Build a dependency that restricts an endpoint to specific role names."""
+
+    def role_checker(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role is None or current_user.role.role_name not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You don't have permission to access this resource"
+                detail="You don't have permission to access this resource",
             )
-
         return current_user
 
     return role_checker

@@ -1,44 +1,126 @@
+/**
+ * Root application router configuring public, authenticated, and role-restricted routes.
+ */
 
-import { useEffect, useState } from "react";
-import api from "./services/api";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+import AppLayout from "./components/layout/AppLayout";
 
-function App() {
-  const [backendStatus, setBackendStatus] = useState("Checking...");
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import DashboardPage from "./pages/DashboardPage";
+import DatasetsPage from "./pages/DatasetsPage";
+import PredictPage from "./pages/PredictPage";
+import PredictionsHistoryPage from "./pages/PredictionsHistoryPage";
+import ProfilePage from "./pages/ProfilePage";
+import AdminUsersPage from "./pages/admin/AdminUsersPage";
+import AdminModelsPage from "./pages/admin/AdminModelsPage";
+import AdminAuditPage from "./pages/admin/AdminAuditPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
-  useEffect(() => {
-    api.get("/health")
-      .then((response) => {
-        setBackendStatus(response.data.status);
-      })
-     .catch((error) => {
-  console.error("Backend connection error:", error);
-  setBackendStatus("Disconnected");
-});
-  }, []);
-
+function ProtectedPage({ children, allowedRoles }) {
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center">
-      <h1 className="text-5xl font-bold text-blue-400">
-        NeuroClass
-      </h1>
-
-      <p className="mt-4 text-slate-300">
-        EEG-Based ADHD Classification Platform
-      </p>
-
-      <div className="mt-8 p-6 bg-slate-900 rounded-xl">
-        <h2 className="text-xl font-semibold">System Status</h2>
-
-        <p className="mt-3">
-          Frontend: <span className="text-green-400">Running</span>
-        </p>
-
-        <p className="mt-2">
-          Backend: <span className="text-green-400">{backendStatus}</span>
-        </p>
-      </div>
-    </div>
+    <ProtectedRoute allowedRoles={allowedRoles}>
+      <AppLayout>{children}</AppLayout>
+    </ProtectedRoute>
   );
 }
 
-export default App;
+export function AppRoutes() {
+  return (
+    <Routes>
+      {/* Default redirect sends users to the dashboard (or login if unauthenticated) */}
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+      {/* Public authentication routes */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+
+      {/* Routes accessible to all authenticated users */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedPage>
+            <DashboardPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/predictions"
+        element={
+          <ProtectedPage>
+            <PredictionsHistoryPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedPage>
+            <ProfilePage />
+          </ProtectedPage>
+        }
+      />
+
+      {/* Researcher and Admin routes */}
+      <Route
+        path="/datasets"
+        element={
+          <ProtectedPage allowedRoles={["Admin", "Researcher"]}>
+            <DatasetsPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/predict"
+        element={
+          <ProtectedPage allowedRoles={["Admin", "Researcher"]}>
+            <PredictPage />
+          </ProtectedPage>
+        }
+      />
+
+      {/* Admin-only governance routes */}
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedPage allowedRoles={["Admin"]}>
+            <AdminUsersPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/admin/models"
+        element={
+          <ProtectedPage allowedRoles={["Admin"]}>
+            <AdminModelsPage />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/admin/audit-logs"
+        element={
+          <ProtectedPage allowedRoles={["Admin"]}>
+            <AdminAuditPage />
+          </ProtectedPage>
+        }
+      />
+
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  );
+}
