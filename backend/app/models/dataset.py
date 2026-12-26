@@ -14,6 +14,7 @@ class Dataset(Base):
 
     filename = Column(String(255), nullable=False)
     storage_path = Column(String(500), nullable=False)
+    channels_path = Column(String(500), nullable=True)
 
     file_hash = Column(String(64), nullable=False, unique=True)
     file_size = Column(BigInteger, nullable=False)

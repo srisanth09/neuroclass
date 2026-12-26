@@ -5,7 +5,10 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 
-# Response schema for prediction details
+class PredictionCreate(BaseModel):
+    dataset_id: int
+
+
 class PredictionResponse(BaseModel):
     id: int
     user_id: int
@@ -16,3 +19,4 @@ class PredictionResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
