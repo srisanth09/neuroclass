@@ -1,7 +1,6 @@
 /**
- * Interactive 26-channel 10-20 EEG montage matrix inspired by real-time EEG
- * workstation channel bars. Displays exact channel identifiers verified by the
- * backend preprocessing pipeline (no fabricated waveform signals).
+ * Interactive 26-channel 10-20 EEG montage matrix displaying exact channel
+ * identifiers verified by the backend preprocessing pipeline.
  */
 
 const CHANNEL_COLORS = {
@@ -35,7 +34,7 @@ export default function MontageGrid({ channels = STANDARD_26_CHANNELS, compact =
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
         <span>10–20 Montage · {list.length} EEG Channels</span>
         <div className="flex flex-wrap items-center gap-3">
-          {Object.entries(CHANNEL_COLORS).map(([region]) => {
+          {Object.keys(CHANNEL_COLORS).map((region) => {
             const dot =
               region === "Frontal"
                 ? "bg-cyan-400"

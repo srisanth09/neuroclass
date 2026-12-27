@@ -1,12 +1,9 @@
 /**
  * Interactive holographic cyan 26-channel 10-20 EEG scalp/brain HUD visual.
- * Displays the exact electrode montage required by ``ml_model/preprocessing.py``
- * without fabricating synthetic brainwave or fMRI diagnostic values.
  */
 
 import { useState } from "react";
 
-// Approximate normalized top-down 10-20 scalp coordinates (x, y in 0..240 SVG viewBox).
 const ELECTRODE_COORDS = [
   { ch: "Fp1", x: 96, y: 42, region: "Frontal" },
   { ch: "Fp2", x: 144, y: 42, region: "Frontal" },
@@ -36,7 +33,6 @@ const ELECTRODE_COORDS = [
   { ch: "O2", x: 144, y: 198, region: "Occipital" },
 ];
 
-// Subtle structural mesh edges connecting nearby cortical sites.
 const MESH_LINKS = [
   ["Fp1", "Fp2"], ["Fp1", "F3"], ["Fp2", "F4"], ["Fp1", "F7"], ["Fp2", "F8"],
   ["F7", "F3"], ["F3", "Fz"], ["Fz", "F4"], ["F4", "F8"],
@@ -87,38 +83,20 @@ export default function BrainHudVisual() {
             </filter>
           </defs>
 
-          {/* Outer atmospheric radial glow */}
           <circle cx="120" cy="122" r="108" fill="url(#brainGlow)" />
-
-          {/* Concentric polar HUD rings */}
           <circle cx="120" cy="122" r="106" fill="none" stroke="#16344B" strokeWidth="1" strokeDasharray="3 5" />
           <circle cx="120" cy="122" r="68" fill="none" stroke="#132A3E" strokeWidth="0.75" />
           <line x1="120" y1="16" x2="120" y2="228" stroke="#102436" strokeWidth="0.75" />
           <line x1="14" y1="122" x2="226" y2="122" stroke="#102436" strokeWidth="0.75" />
 
-          {/* Nose indicator & ear contours */}
           <path d="M108 26 L120 11 L132 26" fill="none" stroke="#22D3EE" strokeOpacity="0.45" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M26 106 C17 110, 17 134, 26 138" fill="none" stroke="#22D3EE" strokeOpacity="0.35" strokeWidth="1.5" />
           <path d="M214 106 C223 110, 223 134, 214 138" fill="none" stroke="#22D3EE" strokeOpacity="0.35" strokeWidth="1.5" />
 
-          {/* Stylized glowing left & right cortical hemispheres */}
           <ellipse cx="120" cy="122" rx="94" ry="96" fill="rgba(6, 22, 38, 0.55)" stroke="#22D3EE" strokeOpacity="0.55" strokeWidth="1.4" />
-          <path
-            d="M118 32 C80 34, 42 70, 42 122 C42 174, 78 210, 118 212"
-            fill="none"
-            stroke="#38BDF8"
-            strokeOpacity="0.25"
-            strokeWidth="1"
-          />
-          <path
-            d="M122 32 C160 34, 198 70, 198 122 C198 174, 162 210, 122 212"
-            fill="none"
-            stroke="#38BDF8"
-            strokeOpacity="0.25"
-            strokeWidth="1"
-          />
+          <path d="M118 32 C80 34, 42 70, 42 122 C42 174, 78 210, 118 212" fill="none" stroke="#38BDF8" strokeOpacity="0.25" strokeWidth="1" />
+          <path d="M122 32 C160 34, 198 70, 198 122 C198 174, 162 210, 122 212" fill="none" stroke="#38BDF8" strokeOpacity="0.25" strokeWidth="1" />
 
-          {/* Subtle cortical mesh lines */}
           {MESH_LINKS.map(([a, b]) => {
             const p1 = COORD_MAP[a];
             const p2 = COORD_MAP[b];
@@ -137,7 +115,6 @@ export default function BrainHudVisual() {
             );
           })}
 
-          {/* 26 real 10-20 electrode nodes */}
           {ELECTRODE_COORDS.map((node) => {
             const active = hovered?.ch === node.ch;
             const fill = REGION_COLORS[node.region];
@@ -148,20 +125,8 @@ export default function BrainHudVisual() {
                 onMouseLeave={() => setHovered(null)}
                 className="cursor-pointer"
               >
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={active ? 9 : 6}
-                  fill={fill}
-                  fillOpacity={active ? 0.3 : 0.14}
-                />
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={active ? 4.2 : 2.8}
-                  fill={fill}
-                  filter="url(#cyanGlow)"
-                />
+                <circle cx={node.x} cy={node.y} r={active ? 9 : 6} fill={fill} fillOpacity={active ? 0.3 : 0.14} />
+                <circle cx={node.x} cy={node.y} r={active ? 4.2 : 2.8} fill={fill} filter="url(#cyanGlow)" />
                 <text
                   x={node.x}
                   y={node.y - 7}

@@ -64,7 +64,7 @@ describe("Dashboard & Profile", () => {
       {
         id: 11,
         model_id: 1,
-        predicted_class: "class_0",
+        predicted_class: "Healthy",
         probability: 0.8,
         created_at: "2026-12-26T06:00:00Z",
         input_metadata: { dataset_id: 1 },

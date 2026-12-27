@@ -17,6 +17,11 @@ BATCH_SIZE = 32
 EXPECTED_CHANNELS = 26
 EXPECTED_SAMPLES = 1000
 
+CLASS_LABELS = {
+    0: "Healthy",
+    1: "ADHD",
+}
+
 # Cached model and per-channel z-score stats loaded once per worker process.
 _model = None
 _channel_mean = None
@@ -92,8 +97,8 @@ def predict_epochs(epochs: np.ndarray) -> dict:
 
     Returns:
         Dictionary with epoch count, per-epoch probabilities/predictions, averaged
-        participant probabilities (``class_0`` and ``class_1``), and argmax index.
-        No ADHD/Healthy label is assigned until training class mapping is verified.
+        participant probabilities (``Healthy`` for class 0 and ``ADHD`` for
+        class 1), argmax index, and mapped label.
     """
     model = load_model()
     epochs = np.asarray(epochs, dtype=np.float32)
@@ -139,9 +144,10 @@ def predict_epochs(epochs: np.ndarray) -> dict:
         "epochs_processed": int(len(epochs)),
         "epoch_probabilities": epoch_probabilities.tolist(),
         "participant_probabilities": {
-            "class_0": float(participant_probabilities[0]),
-            "class_1": float(participant_probabilities[1]),
+            CLASS_LABELS[0]: float(participant_probabilities[0]),
+            CLASS_LABELS[1]: float(participant_probabilities[1]),
         },
         "epoch_predictions": epoch_predictions.tolist(),
         "participant_predicted_class_index": participant_prediction,
+        "participant_predicted_label": CLASS_LABELS[participant_prediction],
     }

@@ -53,7 +53,6 @@ export default function Navbar({ title, subtitle, onMenuClick }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5">
-        {/* Compact PiEEG-style preprocessing telemetry pills (matches ml_model/preprocessing.py) */}
         <div className="hidden items-center gap-1.5 font-mono text-[10px] text-slate-300 xl:flex">
           <span className="rounded border border-[#1B314A] bg-[#0A1524] px-2 py-0.5 text-cyan-300">
             26 CH

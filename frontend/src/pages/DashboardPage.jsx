@@ -1,8 +1,5 @@
 /**
  * Full-Analysis Neuro-HUD dashboard displaying 100% live metrics from FastAPI.
- *
- * Combines the holographic 26-channel 10-20 montage visual, radial probability/QC
- * gauges, gradient meters, daily prediction activity, and recent workspace logs.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -32,6 +29,7 @@ import ActivityChart from "../components/predictions/ActivityChart";
 import {
   extractErrorMessage,
   formatBytes,
+  formatClassLabel,
   formatDateTime,
   formatPercent,
 } from "../utils/format";
@@ -82,15 +80,18 @@ export default function DashboardPage() {
   }, [isResearcherOrAdmin, reloadKey]);
 
   const activeModel = models.find((model) => model.is_active) || null;
-  const class0Count = predictions.filter((p) => p.predicted_class === "class_0").length;
-  const class1Count = predictions.filter((p) => p.predicted_class === "class_1").length;
+  const healthyCount = predictions.filter(
+    (p) => formatClassLabel(p.predicted_class) === "Healthy"
+  ).length;
+  const adhdCount = predictions.filter(
+    (p) => formatClassLabel(p.predicted_class) === "ADHD"
+  ).length;
   const avgConfidence =
     predictions.length > 0
       ? predictions.reduce((sum, p) => sum + (Number(p.probability) || 0), 0) /
         predictions.length
       : null;
 
-  // Compute real epoch & QC aggregates across stored predictions.
   const totalEpochs = predictions.reduce(
     (sum, p) => sum + Number(p.input_metadata?.epochs_processed ?? p.input_metadata?.qc?.epochs_created ?? 0),
     0
@@ -102,16 +103,14 @@ export default function DashboardPage() {
   const cleanEpochRate =
     totalEpochs > 0 ? ((totalEpochs - totalFlagged) / totalEpochs) * 100 : null;
 
-  const class0Pct = predictions.length > 0 ? (class0Count / predictions.length) * 100 : 0;
-  const class1Pct = predictions.length > 0 ? (class1Count / predictions.length) * 100 : 0;
+  const healthyPct = predictions.length > 0 ? (healthyCount / predictions.length) * 100 : 0;
+  const adhdPct = predictions.length > 0 ? (adhdCount / predictions.length) * 100 : 0;
 
   return (
     <div className="space-y-6">
       <ErrorAlert message={error} onRetry={loadDashboard} />
 
-      {/* Top Full-Analysis HUD Hero Grid */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* Left: Interactive 26-Channel Holographic Brain Montage */}
         <Card className="hud-corners flex flex-col justify-between border-[#193048] bg-[#060C16]/95 p-6 xl:col-span-5">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -156,9 +155,7 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        {/* Right: Radial Diagnostic Gauges, Gradient Meters & KPI Row */}
         <div className="flex flex-col gap-5 xl:col-span-7">
-          {/* Top KPI strip */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Total Datasets"
@@ -177,7 +174,7 @@ export default function DashboardPage() {
               value={predictions.length}
               helper={
                 predictions.length > 0
-                  ? `${class0Count} c0 · ${class1Count} c1`
+                  ? `${healthyCount} Healthy · ${adhdCount} ADHD`
                   : "No runs yet"
               }
               icon={History}
@@ -214,7 +211,6 @@ export default function DashboardPage() {
             />
           </div>
 
-          {/* Radial Gauges Panel */}
           <Card className="border-[#193048] bg-[#070E1A]/95 p-5">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-300">
@@ -250,18 +246,17 @@ export default function DashboardPage() {
               />
             </div>
 
-            {/* Class Distribution Gradient Meters */}
             <div className="mt-6 space-y-3 border-t border-[#14253A] pt-4">
               <HudMeter
-                label="class_0 Share"
-                valueLabel={`${class0Count} (${class0Pct.toFixed(0)}%)`}
-                percent={class0Pct}
+                label="Healthy Share"
+                valueLabel={`${healthyCount} (${healthyPct.toFixed(0)}%)`}
+                percent={healthyPct}
                 gradient="from-blue-500 via-cyan-400 to-teal-400"
               />
               <HudMeter
-                label="class_1 Share"
-                valueLabel={`${class1Count} (${class1Pct.toFixed(0)}%)`}
-                percent={class1Pct}
+                label="ADHD Share"
+                valueLabel={`${adhdCount} (${adhdPct.toFixed(0)}%)`}
+                percent={adhdPct}
                 gradient="from-teal-400 via-amber-400 to-rose-500"
               />
             </div>
@@ -271,7 +266,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Prediction Activity Chart + Account Summary */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="border-[#193048] bg-[#070E1A]/95 lg:col-span-2">
           <CardHeader
@@ -326,7 +320,6 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* Recent Uploads & Recent Predictions */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {isResearcherOrAdmin && (
           <Card className="border-[#193048] bg-[#070E1A]/95">
@@ -420,7 +413,7 @@ export default function DashboardPage() {
                     <p className="truncate font-mono text-sm font-medium text-white">
                       Prediction #{pred.id} ·{" "}
                       <span className="text-xs text-cyan-300">
-                        {pred.predicted_class}
+                        {formatClassLabel(pred.predicted_class)}
                       </span>
                     </p>
                     <p className="font-mono text-[11px] text-slate-400">

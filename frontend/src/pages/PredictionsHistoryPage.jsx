@@ -16,7 +16,12 @@ import {
 } from "../components/ui/FormAndFeedback";
 import Modal from "../components/ui/Modal";
 import PredictionResultCard from "../components/predictions/PredictionResultCard";
-import { extractErrorMessage, formatDateTime, formatPercent } from "../utils/format";
+import {
+  extractErrorMessage,
+  formatClassLabel,
+  formatDateTime,
+  formatPercent,
+} from "../utils/format";
 
 const PAGE_SIZE = 10;
 
@@ -62,7 +67,8 @@ export default function PredictionsHistoryPage() {
   const filteredPredictions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return predictions.filter((pred) => {
-      if (classFilter !== "all" && pred.predicted_class !== classFilter) {
+      const label = formatClassLabel(pred.predicted_class);
+      if (classFilter !== "all" && label !== classFilter) {
         return false;
       }
       if (!q) return true;
@@ -70,6 +76,7 @@ export default function PredictionsHistoryPage() {
       return (
         String(pred.id).includes(q) ||
         String(meta.dataset_id ?? "").includes(q) ||
+        label.toLowerCase().includes(q) ||
         (meta.filename || "").toLowerCase().includes(q) ||
         (meta.model_name || "").toLowerCase().includes(q) ||
         (meta.model_version || "").toLowerCase().includes(q)
@@ -126,11 +133,14 @@ export default function PredictionsHistoryPage() {
     {
       key: "predicted_class",
       label: "Predicted Class",
-      render: (row) => (
-        <Badge variant={row.predicted_class === "class_0" ? "blue" : "teal"}>
-          {row.predicted_class}
-        </Badge>
-      ),
+      render: (row) => {
+        const label = formatClassLabel(row.predicted_class);
+        return (
+          <Badge variant={label === "Healthy" ? "blue" : "teal"}>
+            {label}
+          </Badge>
+        );
+      },
     },
     {
       key: "probability",
@@ -202,8 +212,8 @@ export default function PredictionsHistoryPage() {
                 className="rounded-lg border border-[#253650] bg-[#101A2B] px-3 py-1.5 text-sm text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="all">All Classes</option>
-                <option value="class_0">class_0</option>
-                <option value="class_1">class_1</option>
+                <option value="Healthy">Healthy</option>
+                <option value="ADHD">ADHD</option>
               </select>
             </div>
           }

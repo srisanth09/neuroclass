@@ -90,3 +90,14 @@ export function resolveRoleName(user) {
   const fallback = { 1: "Admin", 2: "Researcher", 3: "User" };
   return fallback[user.role_id] || "User";
 }
+
+/**
+ * Normalize model class labels (including legacy class_0/class_1) to display names.
+ */
+export function formatClassLabel(value) {
+  if (!value) return "—";
+  const normalized = String(value).toLowerCase();
+  if (normalized === "class_0" || normalized === "healthy") return "Healthy";
+  if (normalized === "class_1" || normalized === "adhd") return "ADHD";
+  return value;
+}

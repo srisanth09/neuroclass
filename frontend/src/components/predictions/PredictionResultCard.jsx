@@ -10,7 +10,7 @@ import { DisclaimerBanner } from "../ui/FormAndFeedback";
 import HudMeter from "../ui/HudMeter";
 import MontageGrid from "../ui/MontageGrid";
 import RadialGauge from "../ui/RadialGauge";
-import { formatDateTime, formatPercent } from "../../utils/format";
+import { formatClassLabel, formatDateTime, formatPercent } from "../../utils/format";
 
 export default function PredictionResultCard({ prediction, compact = false }) {
   const [showChannels, setShowChannels] = useState(true);
@@ -20,14 +20,14 @@ export default function PredictionResultCard({ prediction, compact = false }) {
   const meta = prediction.input_metadata || {};
   const probabilities = meta.participant_probabilities || {};
   const qc = meta.qc || {};
-  const class0 = probabilities.class_0 ?? null;
-  const class1 = probabilities.class_1 ?? null;
+  const predictedLabel = formatClassLabel(prediction.predicted_class);
+  const healthyProb = probabilities.Healthy ?? probabilities.class_0 ?? null;
+  const adhdProb = probabilities.ADHD ?? probabilities.class_1 ?? null;
   const flaggedCount = qc.qc_flagged_epochs ?? 0;
   const flaggedPct = Number(qc.qc_flagged_percentage ?? 0);
 
   return (
     <Card className="overflow-hidden border-[#1B314A] bg-[#070E1A]">
-      {/* Top analysis banner */}
       <div className="border-b border-[#182B42] bg-gradient-to-r from-[#081526] via-[#0B1E33] to-[#082430] px-6 py-5 text-white">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -36,7 +36,7 @@ export default function PredictionResultCard({ prediction, compact = false }) {
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-3">
               <h3 className="font-mono text-2xl font-bold tracking-tight text-white">
-                {prediction.predicted_class}
+                {predictedLabel}
               </h3>
               <span className="rounded-full bg-cyan-500/15 px-3 py-1 font-mono text-xs font-semibold text-cyan-200 ring-1 ring-cyan-400/35">
                 {formatPercent(prediction.probability, 2)} confidence
@@ -58,35 +58,33 @@ export default function PredictionResultCard({ prediction, compact = false }) {
       <div className="space-y-6 p-6">
         <DisclaimerBanner compact />
 
-        {/* Twin circular radial probability gauges */}
-        {class0 !== null && class1 !== null && (
+        {healthyProb !== null && adhdProb !== null && (
           <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#172A40] bg-[#060C16] p-5 md:grid-cols-2">
             <RadialGauge
-              value={class0 * 100}
-              displayText={`${(class0 * 100).toFixed(0)}`}
-              color={prediction.predicted_class === "class_0" ? "cyan" : "blue"}
-              label="class_0 probability"
+              value={healthyProb * 100}
+              displayText={`${(healthyProb * 100).toFixed(0)}`}
+              color={predictedLabel === "Healthy" ? "cyan" : "blue"}
+              label="Healthy probability"
               sublabel={
-                prediction.predicted_class === "class_0"
-                  ? `Top output · ${formatPercent(class0, 2)}`
-                  : `Secondary · ${formatPercent(class0, 2)}`
+                predictedLabel === "Healthy"
+                  ? `Top output · ${formatPercent(healthyProb, 2)}`
+                  : `Secondary · ${formatPercent(healthyProb, 2)}`
               }
             />
             <RadialGauge
-              value={class1 * 100}
-              displayText={`${(class1 * 100).toFixed(0)}`}
-              color={prediction.predicted_class === "class_1" ? "teal" : "blue"}
-              label="class_1 probability"
+              value={adhdProb * 100}
+              displayText={`${(adhdProb * 100).toFixed(0)}`}
+              color={predictedLabel === "ADHD" ? "teal" : "blue"}
+              label="ADHD probability"
               sublabel={
-                prediction.predicted_class === "class_1"
-                  ? `Top output · ${formatPercent(class1, 2)}`
-                  : `Secondary · ${formatPercent(class1, 2)}`
+                predictedLabel === "ADHD"
+                  ? `Top output · ${formatPercent(adhdProb, 2)}`
+                  : `Secondary · ${formatPercent(adhdProb, 2)}`
               }
             />
           </div>
         )}
 
-        {/* Scientific telemetry readout chips */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-[#172A40] bg-[#060C16] p-3.5">
             <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">
@@ -129,7 +127,6 @@ export default function PredictionResultCard({ prediction, compact = false }) {
           </div>
         </div>
 
-        {/* Gradient HUD meters */}
         {!compact && (
           <div className="space-y-3.5 rounded-xl border border-[#172A40] bg-[#060C16] p-4">
             <HudMeter
@@ -149,7 +146,6 @@ export default function PredictionResultCard({ prediction, compact = false }) {
           </div>
         )}
 
-        {/* EEG Quality Control Table + Interactive Montage Grid */}
         {!compact && Object.keys(qc).length > 0 && (
           <div className="space-y-4 rounded-xl border border-[#172A40] bg-[#060C16] p-4">
             <h4 className="font-mono text-xs font-semibold uppercase tracking-widest text-cyan-300">

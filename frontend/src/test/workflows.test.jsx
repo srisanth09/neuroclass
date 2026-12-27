@@ -77,7 +77,7 @@ const SAMPLE_PREDICTION = {
   id: 42,
   user_id: 2,
   model_id: 1,
-  predicted_class: "class_0",
+  predicted_class: "Healthy",
   probability: 0.784,
   created_at: "2026-12-26T06:00:00Z",
   input_metadata: {
@@ -86,7 +86,7 @@ const SAMPLE_PREDICTION = {
     model_name: "CNN-Transformer",
     model_version: "1.0",
     epochs_processed: 5,
-    participant_probabilities: { class_0: 0.784, class_1: 0.216 },
+    participant_probabilities: { Healthy: 0.784, ADHD: 0.216 },
     qc: {
       original_sampling_rate_hz: 250,
       processed_sampling_rate_hz: 250,
@@ -186,6 +186,9 @@ describe("Datasets, Predictions & Admin Workflows", () => {
     );
 
     expect(await screen.findByText(/Full Analysis · Prediction #42/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Healthy" })).toBeInTheDocument();
+    expect(screen.getByText("Healthy probability")).toBeInTheDocument();
+    expect(screen.getByText("ADHD probability")).toBeInTheDocument();
     expect(screen.getByText("78.40% confidence")).toBeInTheDocument();
     expect(screen.getByText("1 (20%)")).toBeInTheDocument();
     expect(screen.getAllByText(/not a clinical diagnosis/i).length).toBeGreaterThanOrEqual(1);
@@ -197,8 +200,18 @@ describe("Datasets, Predictions & Admin Workflows", () => {
       {
         ...SAMPLE_PREDICTION,
         id: 43,
-        predicted_class: "class_1",
+        predicted_class: "ADHD",
         probability: 0.612,
+      },
+      {
+        ...SAMPLE_PREDICTION,
+        id: 44,
+        predicted_class: "class_0",
+        probability: 0.701,
+        input_metadata: {
+          ...SAMPLE_PREDICTION.input_metadata,
+          participant_probabilities: { class_0: 0.701, class_1: 0.299 },
+        },
       },
     ]);
 
@@ -207,16 +220,28 @@ describe("Datasets, Predictions & Admin Workflows", () => {
 
     expect(await screen.findByText("#42")).toBeInTheDocument();
     expect(screen.getByText("#43")).toBeInTheDocument();
+    expect(screen.getByText("#44")).toBeInTheDocument();
+
+    // Legacy class_0 rows are normalized to Healthy and match the Healthy filter.
+    await user.selectOptions(
+      screen.getByLabelText(/filter by predicted class/i),
+      "Healthy"
+    );
+    expect(screen.getByText("#42")).toBeInTheDocument();
+    expect(screen.getByText("#44")).toBeInTheDocument();
+    expect(screen.queryByText("#43")).not.toBeInTheDocument();
 
     await user.selectOptions(
       screen.getByLabelText(/filter by predicted class/i),
-      "class_1"
+      "ADHD"
     );
     expect(screen.queryByText("#42")).not.toBeInTheDocument();
+    expect(screen.queryByText("#44")).not.toBeInTheDocument();
     expect(screen.getByText("#43")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /view prediction 43/i }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Prediction #43");
+    expect(screen.getByRole("dialog")).toHaveTextContent("ADHD");
   });
 
   it("renders Admin model registry and registers a new model", async () => {

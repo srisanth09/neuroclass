@@ -253,7 +253,11 @@ def test_end_to_end_prediction_and_error_cases(client, db_session, tmp_path):
     pred_resp = client.post("/predictions/", headers=res_hdr, json={"dataset_id": ds_id})
     assert pred_resp.status_code == 201, pred_resp.text
     pred = pred_resp.json()
-    assert pred["predicted_class"] in ("class_0", "class_1")
+    assert pred["predicted_class"] in ("Healthy", "ADHD")
+    assert set(pred["input_metadata"]["participant_probabilities"].keys()) == {
+        "Healthy",
+        "ADHD",
+    }
     assert 0.0 <= pred["probability"] <= 1.0
     assert pred["input_metadata"]["epochs_processed"] == 2
     assert pred["input_metadata"]["dataset_id"] == ds_id

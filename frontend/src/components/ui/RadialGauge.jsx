@@ -1,6 +1,5 @@
 /**
  * Circular SVG radial progress gauge styled after medical imaging HUD readouts.
- * Used for real confidence percentages, class probabilities, and QC pass rates.
  */
 
 export default function RadialGauge({

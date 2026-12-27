@@ -29,8 +29,7 @@ def create_prediction(
 ):
     """Run EEG preprocessing and CNN-Transformer inference on an owned BDF dataset.
 
-    Note: Returned classes remain ``class_0`` and ``class_1`` until the original
-    training label mapping (ADHD vs control) is formally verified.
+    Class mapping: class 0 -> ``Healthy``, class 1 -> ``ADHD``.
     """
     dataset = (
         db.query(Dataset)
@@ -98,8 +97,7 @@ def create_prediction(
         result = predict_epochs(epochs)
 
         probabilities = result["participant_probabilities"]
-        predicted_index = result["participant_predicted_class_index"]
-        predicted_class = f"class_{predicted_index}"
+        predicted_class = result["participant_predicted_label"]
         confidence = max(probabilities.values())
 
         prediction = Prediction(

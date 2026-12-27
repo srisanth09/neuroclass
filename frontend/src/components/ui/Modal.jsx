@@ -14,7 +14,6 @@ export default function Modal({
   children,
   maxWidth = "max-w-lg",
 }) {
-  // Allow closing modals with Escape for keyboard accessibility.
   useEffect(() => {
     if (!open) return undefined;
     const handleKeyDown = (event) => {

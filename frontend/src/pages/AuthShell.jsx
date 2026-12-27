@@ -9,7 +9,6 @@ import authNeuralBg from "../assets/auth-neural-bg.jpg";
 export default function AuthShell({ title, subtitle, children, footer }) {
   return (
     <div className="flex min-h-screen bg-[#06080D] text-slate-100">
-      {/* Left atmospheric brand & artwork panel */}
       <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden lg:flex">
         <img
           src={authNeuralBg}
@@ -17,13 +16,11 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           aria-hidden="true"
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
-        {/* Subtle dark gradient scrim keeps white typography crisp */}
         <div
           className="absolute inset-0 bg-gradient-to-br from-[#0E1E2E]/70 via-[#152B40]/50 to-[#0C1A28]/75"
           aria-hidden="true"
         />
 
-        {/* Brand mark */}
         <div className="relative z-10 p-10">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] shadow-lg shadow-blue-950/60">
@@ -35,7 +32,6 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           </div>
         </div>
 
-        {/* Hero messaging & feature highlights */}
         <div className="relative z-10 max-w-lg px-10">
           <h1 className="text-4xl font-bold leading-[1.12] tracking-tight text-white xl:text-[2.75rem]">
             Smarter EEG research,
@@ -69,13 +65,11 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           </ul>
         </div>
 
-        {/* Footer attribution */}
         <div className="relative z-10 p-10 text-xs text-slate-300/80">
           © 2026 NeuroClass Research. Academic use only — not for clinical diagnosis.
         </div>
       </div>
 
-      {/* Right obsidian form panel */}
       <div className="flex w-full flex-col items-center justify-center bg-[#06080D] px-6 py-12 lg:w-1/2 lg:px-14">
         <div className="mb-8 flex items-center gap-3 lg:hidden">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] shadow-lg shadow-blue-950/60">

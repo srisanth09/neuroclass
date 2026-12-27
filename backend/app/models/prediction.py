@@ -15,7 +15,7 @@ class Prediction(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     model_id = Column(Integer, ForeignKey("ml_models.id"), nullable=False)
 
-    # Remains 'class_0' or 'class_1' until the original training label mapping is verified.
+    # Mapped model output label: 'Healthy' (class 0) or 'ADHD' (class 1).
     predicted_class = Column(String(50), nullable=False)
     probability = Column(Float, nullable=False)
 
